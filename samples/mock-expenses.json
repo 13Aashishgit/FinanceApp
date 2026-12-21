@@ -1,0 +1,38 @@
+[
+  {
+    "date": "2026-12-01",
+    "description": "Morning tea and poha",
+    "category": "Food",
+    "amount": "65.00"
+  },
+  {
+    "date": "2026-12-02",
+    "description": "Metro smart card recharge",
+    "category": "Travel",
+    "amount": "500.00"
+  },
+  {
+    "date": "2026-12-05",
+    "description": "Monthly fiber internet bill",
+    "category": "Utilities",
+    "amount": "1,178.82"
+  },
+  {
+    "date": "2026-12-08",
+    "description": "Weekly vegetables and milk",
+    "category": "Groceries",
+    "amount": "842.50"
+  },
+  {
+    "date": "2026-12-12",
+    "description": "Paperback novel",
+    "category": "Reading",
+    "amount": "399.00"
+  },
+  {
+    "date": "2026-12-15",
+    "description": "Dinner with friends",
+    "category": "Food",
+    "amount": "1,450.00"
+  }
+]
