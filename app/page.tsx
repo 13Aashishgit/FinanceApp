@@ -1,149 +1,58 @@
-"use client";
+import { connection } from "next/server";
+import { listExpenses } from "@/lib/ledger";
+import { paiseToRupees } from "@/lib/money";
+import ExpenseForm from "./expense-form";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { paiseToRupees, rupeesToPaise } from "@/lib/money";
+export default async function HomePage() {
+  // Tell Next.js to read SQLite fresh on every page load (not cache at build time).
+  await connection();
 
-interface ExpenseDraft {
-  id: number;
-  date: string;
-  description: string;
-  category: string;
-  amountPaise: number;
-}
-
-function getLocalIsoDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-export default function HomePage() {
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [expenses, setExpenses] = useState<ExpenseDraft[]>([]);
-  const nextId = useRef(1);
-
-  useEffect(() => {
-    setDate((current) => current || getLocalIsoDate());
-  }, []);
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-
-    const trimmedDescription = description.trim();
-    const trimmedCategory = category.trim();
-
-    if (!date) {
-      setError("Choose a date.");
-      return;
-    }
-    if (!trimmedDescription) {
-      setError("Enter a description.");
-      return;
-    }
-    if (!trimmedCategory) {
-      setError("Enter a category name.");
-      return;
-    }
-
-    let amountPaise: number;
-    try {
-      amountPaise = rupeesToPaise(amount);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Enter a valid amount.");
-      return;
-    }
-
-    if (amountPaise <= 0) {
-      setError("Amount must be greater than zero.");
-      return;
-    }
-
-    const nextExpense: ExpenseDraft = {
-      id: nextId.current++,
-      date,
-      description: trimmedDescription,
-      category: trimmedCategory,
-      amountPaise,
-    };
-
-    setExpenses((prev) => [nextExpense, ...prev]);
-    setAmount("");
-    setDescription("");
-    setCategory("");
-  }
-
+  const expenses = listExpenses();
   const totalPaise = expenses.reduce((sum, item) => sum + item.amountPaise, 0);
+
+  const categoryTotals = new Map<string, number>();
+  for (const item of expenses) {
+    categoryTotals.set(
+      item.category,
+      (categoryTotals.get(item.category) ?? 0) + item.amountPaise,
+    );
+  }
 
   return (
     <main>
       <h1>Personal Finance</h1>
-      <p>Add an expense (stored in memory only until SQLite is added).</p>
+      <p>Expenses are saved in SQLite on this machine.</p>
 
-      <form className="expense-form" onSubmit={handleSubmit} noValidate>
-        <label className="field">
-          <span>Amount (Rs.)</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder="1,250.50"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-        </label>
+      <ExpenseForm />
 
-        <label className="field">
-          <span>Date</span>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </label>
-
-        <label className="field">
-          <span>Description</span>
-          <input
-            type="text"
-            placeholder="Lunch, groceries, metro..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-
-        <label className="field">
-          <span>Category</span>
-          <input
-            type="text"
-            placeholder="Any name you choose"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          />
-        </label>
-
-        {error && (
-          <p className="error-text" role="alert">
-            {error}
-          </p>
-        )}
-
-        <button type="submit">Add expense</button>
-      </form>
-
-      <section className="expense-list" aria-label="Entered expenses">
+      <section className="expense-list" aria-label="Category totals">
         <div className="list-header">
-          <h2>In-memory expenses</h2>
+          <h2>Category totals</h2>
           <span>Total: {paiseToRupees(totalPaise)}</span>
         </div>
 
+        {categoryTotals.size === 0 ? (
+          <p className="muted">No categories yet.</p>
+        ) : (
+          <ul>
+            {Array.from(categoryTotals.entries()).map(([category, paise]) => (
+              <li key={category} className="expense-row">
+                <strong>{category}</strong>
+                <span className="amount">{paiseToRupees(paise)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="expense-list" aria-label="Saved expenses">
+        <div className="list-header">
+          <h2>Saved expenses</h2>
+          <span>{expenses.length} items</span>
+        </div>
+
         {expenses.length === 0 ? (
-          <p className="muted">No expenses added yet.</p>
+          <p className="muted">No expenses saved yet.</p>
         ) : (
           <ul>
             {expenses.map((item) => (

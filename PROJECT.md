@@ -43,7 +43,9 @@ Personal Finance App/
   next.config.ts
   tsconfig.json
   app/layout.tsx             wraps every page
-  app/page.tsx               home screen; in-memory expense form using rupeesToPaise and paiseToRupees
+  app/page.tsx               Server Component; reads ledger rows and renders category totals + list
+  app/expense-form.tsx       Client Component; expense entry form calling the Server Action
+  app/actions.ts             Server Action; validates input and saves via lib/ledger.ts
   app/globals.css
   lib/money.ts               base file for money math
   lib/ledger.ts              SQLite connection and expense insert/list helpers
@@ -54,19 +56,23 @@ Personal Finance App/
 
 Generated, do not edit by hand: `node_modules/`, `.next/`, `next-env.d.ts`.
 
-`lib/ledger.ts` and `data/finance.sqlite` (with the `transactions` table) now exist and were verified via Node, though `app/page.tsx` still keeps its form entries in memory until connected to `lib/ledger.ts`. There is no upload folder and no second page yet.
+Saved expenses now persist on disk in `data/finance.sqlite` (`transactions` table) via `lib/ledger.ts`. Opening or refreshing `http://localhost:3000` reads the saved rows back and computes category totals at read time. There is no upload folder, no accounts table, and no second page yet.
 
 ## How the files connect today
 
 ```
-app/page.tsx  →  lib/money.ts  →  in-memory expense list and total on the home screen
+app/expense-form.tsx  →  app/actions.ts  →  lib/ledger.ts  →  data/finance.sqlite
+                                                        ↓
+app/page.tsx (Server Component)  ←  lib/ledger.ts  ←────┘
+        ↓
+lib/money.ts (paiseToRupees)  →  category totals + saved expense list on screen
 ```
 
 `app/layout.tsx` wraps `app/page.tsx`. `@/` means the project root (`tsconfig.json` paths).
 
 ## How a line will move once saving exists
 
-This path is the design. `app/page.tsx`, `lib/money.ts`, and `lib/ledger.ts` exist today (though `app/page.tsx` is not wired to `lib/ledger.ts` yet). Add the later files when that step is reached, not before.
+This path is the design. Steps 1–5 are working today (`app/page.tsx`, `app/expense-form.tsx`, `app/actions.ts`, `lib/money.ts`, `lib/ledger.ts`, and `data/finance.sqlite`). Add the later files when that step is reached, not before.
 
 ```
 Voice, typed line, statement file, or photo
@@ -97,7 +103,7 @@ Planned files, not created yet:
 | `lib/categories.ts` | Save a correction as a rule and apply rules |
 | `data/raw/` | Original statement files and photos |
 | `data/finance.sqlite` | Created locally on disk (gitignored); stores the ledger |
-| `app/page.tsx` | Next: connect the existing expense form to `lib/ledger.ts`, then show saved rows and a category total on load |
+| `app/page.tsx` | Done for Steps 4–5: renders saved rows and category totals from `lib/ledger.ts` via `<ExpenseForm />` |
 
 `app/page.tsx` may call `lib/ledger.ts`. `lib/ledger.ts` may call `lib/money.ts`. A screen does not write SQL of its own, and a parser does not invent a total.
 
@@ -125,16 +131,18 @@ Planned files, not created yet:
 
 The screen and the save grow one slice at a time. A full UI and a full backend both wait.
 
-The next code is connecting the expense form in `app/page.tsx` to `lib/ledger.ts` (via a Next.js Server Action or API route) so submitted rows save to `data/finance.sqlite`, and Step 5 loads saved rows back on page load and shows a category total.
+The first complete loop (Steps 1–5) is working: type → save to SQLite → refresh → rows and category totals are still there.
+
+The next code is **Step 6 (Accounts: bank, card, cash)**: add an `accounts` table in `lib/ledger.ts` (each with a `name` and `kind`: bank, card, or cash), link expenses to an account, and support transfers between your own accounts (like paying a credit card bill from your bank) without double-counting spending.
 
 ## Build order
 
 1. Done. The Next.js skeleton runs, and `lib/money.ts` converts rupees to paise.
 2. Done. `lib/money.ts` converts paise back to a formatted rupee string (`paiseToRupees`), and `app/page.tsx` shows the round-trip.
 3. Done. `app/page.tsx` has an in-memory expense form (amount, date, description, category) and displays entered rows plus total using `lib/money.ts`.
-4. In progress. `lib/ledger.ts` and `data/finance.sqlite` are created and tested; next, wire `app/page.tsx` to save expenses through `lib/ledger.ts`.
-5. On load, read the rows back and show the list plus a category total.
-6. Accounts: bank, card, cash.
+4. Done. `lib/ledger.ts` and `data/finance.sqlite` save expenses via `app/actions.ts`.
+5. Done. `app/page.tsx` loads saved rows on request and shows the list plus category totals.
+6. Next. Accounts: bank, card, cash.
 7. CSV statement: raw file, clean lines, match the printed totals, then post.
 8. Category rules from corrections.
 9. Local model for a description that has no rule.
