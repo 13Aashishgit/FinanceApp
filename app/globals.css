@@ -47,7 +47,8 @@ code {
   font-size: 0.9rem;
 }
 
-.field input {
+.field input,
+.field select {
   padding: 0.55rem 0.7rem;
   font: inherit;
   color: inherit;
