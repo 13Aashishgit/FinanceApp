@@ -1,0 +1,9 @@
+Opening Balance,"10,000.00"
+Money In,"4,500.00"
+Money Out,"240.00"
+Closing Balance,"14,260.00"
+
+Date,Description,Debit,Credit,Balance
+02-12-2026,Coffee House,"240.00",,"9,760.00"
+05-12-2026,Freelance payout,,"4,500.00","14,260.00"
+09-12-2026,Pharmacy bill,"615.50",,"13,644.50"

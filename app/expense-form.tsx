@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import type { AccountSummary } from "@/lib/ledger";
+import type { AccountSummary, CategoryRule } from "@/lib/ledger";
 import { saveTransaction, type FormActionState } from "./actions";
 
 const initialState: FormActionState = { error: null, savedId: 0 };
@@ -14,10 +14,20 @@ function getLocalIsoDate(): string {
   return `${year}-${month}-${day}`;
 }
 
+function normalizeDescription(text: string): string {
+  return text
+    .replace(/\b(?:\d[ -]?){8,}\b/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export default function ExpenseForm({
   accounts,
+  rules,
 }: {
   accounts: AccountSummary[];
+  rules: CategoryRule[];
 }) {
   const [state, formAction, isPending] = useActionState(
     saveTransaction,
@@ -30,6 +40,15 @@ export default function ExpenseForm({
   const [date, setDate] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [categoryEditedManually, setCategoryEditedManually] = useState(false);
+
+  const normalizedDescription = normalizeDescription(description);
+  const matchedRule =
+    type === "expense" && normalizedDescription
+      ? rules.find(
+          (rule) => rule.pattern.toLowerCase() === normalizedDescription,
+        ) ?? null
+      : null;
 
   useEffect(() => {
     setDate((current) => current || getLocalIsoDate());
@@ -46,8 +65,22 @@ export default function ExpenseForm({
       setAmount("");
       setDescription("");
       setCategory("");
+      setCategoryEditedManually(false);
     }
   }, [state.savedId]);
+
+  function handleDescriptionChange(nextDescription: string) {
+    setDescription(nextDescription);
+    if (type !== "expense" || categoryEditedManually) {
+      return;
+    }
+
+    const pattern = normalizeDescription(nextDescription);
+    const match = pattern
+      ? rules.find((rule) => rule.pattern.toLowerCase() === pattern)
+      : undefined;
+    setCategory(match ? match.categoryName : "");
+  }
 
   return (
     <form className="expense-form" action={formAction} noValidate>
@@ -116,7 +149,7 @@ export default function ExpenseForm({
               : "Lunch, groceries, metro..."
           }
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => handleDescriptionChange(e.target.value)}
         />
       </label>
 
@@ -129,8 +162,17 @@ export default function ExpenseForm({
           type="text"
           placeholder={type === "income" ? "Optional" : "Any name you choose"}
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
+          onChange={(e) => {
+            setCategoryEditedManually(true);
+            setCategory(e.target.value);
+          }}
         />
+        {matchedRule && (
+          <span className="meta">
+            Matched rule: <strong>{matchedRule.categoryName}</strong> (edit to
+            change the rule)
+          </span>
+        )}
       </label>
 
       {state.error && (

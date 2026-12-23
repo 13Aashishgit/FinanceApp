@@ -122,6 +122,8 @@ erDiagram
     string source_file
     string status
     int opening_paise
+    int total_in_paise
+    int total_out_paise
     int closing_paise
   }
   STATEMENT_LINE {

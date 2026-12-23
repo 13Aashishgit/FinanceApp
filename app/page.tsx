@@ -1,7 +1,13 @@
 import { connection } from "next/server";
-import { listAccounts, listTransactions } from "@/lib/ledger";
+import {
+  listAccounts,
+  listCategoryRules,
+  listTransactions,
+} from "@/lib/ledger";
 import { paiseToRupees } from "@/lib/money";
 import AccountForm from "./account-form";
+import { removeCategoryRule } from "./actions";
+import CategoryFix from "./category-fix";
 import ExpenseForm from "./expense-form";
 import TransferForm from "./transfer-form";
 
@@ -10,6 +16,7 @@ export default async function HomePage() {
 
   const accounts = listAccounts();
   const transactions = listTransactions();
+  const rules = listCategoryRules();
 
   const expensesOnly = transactions.filter((item) => item.type === "expense");
   const totalSpendingPaise = expensesOnly.reduce(
@@ -19,9 +26,10 @@ export default async function HomePage() {
 
   const categoryTotals = new Map<string, number>();
   for (const item of expensesOnly) {
+    const label = item.category || "Needs category";
     categoryTotals.set(
-      item.category,
-      (categoryTotals.get(item.category) ?? 0) + item.amountPaise,
+      label,
+      (categoryTotals.get(label) ?? 0) + item.amountPaise,
     );
   }
 
@@ -61,7 +69,7 @@ export default async function HomePage() {
         <div className="list-header">
           <h2>Add expense or income</h2>
         </div>
-        <ExpenseForm accounts={accounts} />
+        <ExpenseForm accounts={accounts} rules={rules} />
       </section>
 
       {accounts.length >= 2 && (
@@ -113,14 +121,54 @@ export default async function HomePage() {
                     <strong>{item.description}</strong>
                     <div className="meta">
                       {item.date} · {item.type}
-                      {item.category ? ` · ${item.category}` : ""} ·{" "}
-                      {item.accountName ?? "Unassigned"}
+                      {item.category
+                        ? ` · ${item.category}`
+                        : item.type === "expense"
+                          ? " · Needs category"
+                          : ""}{" "}
+                      · {item.accountName ?? "Unassigned"}
                     </div>
+                    {item.type === "expense" && (
+                      <CategoryFix
+                        transactionId={item.id}
+                        currentCategory={item.category}
+                      />
+                    )}
                   </div>
                   <span className="amount">{paiseToRupees(signedPaise)}</span>
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      <section className="expense-list" aria-label="Category rules">
+        <div className="list-header">
+          <h2>Category rules</h2>
+          <span>{rules.length} learned</span>
+        </div>
+
+        {rules.length === 0 ? (
+          <p className="muted">
+            No rules yet. Adding or changing an expense category saves a rule.
+          </p>
+        ) : (
+          <ul>
+            {rules.map((rule) => (
+              <li key={rule.id} className="expense-row">
+                <div>
+                  <strong>{rule.pattern}</strong>
+                  <div className="meta">→ {rule.categoryName}</div>
+                </div>
+                <form action={removeCategoryRule}>
+                  <input type="hidden" name="ruleId" value={rule.id} />
+                  <button type="submit" className="link-button">
+                    Remove
+                  </button>
+                </form>
+              </li>
+            ))}
           </ul>
         )}
       </section>

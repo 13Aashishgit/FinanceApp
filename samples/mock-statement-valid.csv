@@ -1,0 +1,11 @@
+Opening Balance,"25,000.00"
+Money In,"50,399.00"
+Money Out,"2,929.32"
+Closing Balance,"72,469.68"
+
+Date,Description,Debit,Credit,Balance
+01-12-2026,Salary credit - Demo Corp,,"50,000.00","75,000.00"
+03-12-2026,UPI - Groceries Fresh Mart,"1,250.50",,"73,749.50"
+07-12-2026,Metro card recharge,"500.00",,"73,249.50"
+10-12-2026,Fiber internet bill,"1,178.82",,"72,070.68"
+14-12-2026,Refund - Bookstore,,"399.00","72,469.68"

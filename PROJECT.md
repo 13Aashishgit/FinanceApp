@@ -18,7 +18,7 @@ It stays on their machine. A raw statement is not sent to a cloud model.
 
 - Next.js 16.5.3, React 19.3.1, TypeScript
 - Run with `npm run dev`, then open http://localhost:3000
-- SQLite, on this machine, via Node's built-in `node:sqlite` (`DatabaseSync`) stored in `data/finance.sqlite` (gitignored).
+- SQLite, on this machine, via Node's built-in `node:sqlite` (`DatabaseSync`) stored in `data/finance.sqlite` (gitignored). `lib/ledger.ts` converts returned rows into plain objects (`Object.prototype`) so Server Components can pass them to Client Components.
 - Local model later: Ollama with Qwen3.5 4B. It only picks a category. Llama 3.2 3B is the smaller text-only fallback.
 - This Next.js version can differ from older training data. Before using a Next API, read `node_modules/next/dist/docs/` and the Next.js block in `AGENTS.md`.
 
@@ -42,40 +42,49 @@ Personal Finance App/
   package.json               next, react, react-dom, scripts
   next.config.ts
   tsconfig.json
-  app/layout.tsx             wraps every page
-  app/page.tsx               Server Component; reads accounts and ledger rows, renders balances, category totals, and transactions
+  app/layout.tsx             wraps every page and renders top navigation (/ and /import)
+  app/page.tsx               Server Component; reads accounts, ledger rows, and rules; renders balances, category totals, transactions, and rules
   app/account-form.tsx       Client Component; adds bank, card, or cash accounts
-  app/expense-form.tsx       Client Component; records expenses or income for a chosen account
+  app/expense-form.tsx       Client Component; records expenses or income and previews matching category rules
   app/transfer-form.tsx      Client Component; records transfers between two accounts
-  app/actions.ts             Server Actions; creates accounts, transactions, and transfers via lib/ledger.ts
+  app/category-fix.tsx       Client Component; inline category correction that updates the transaction and rule
+  app/import/page.tsx        Server Component; CSV statement upload screen and past imports review
+  app/import/import-form.tsx Client Component; selects account and uploads a CSV file
+  app/actions.ts             Server Actions; accounts, transactions, transfers, rule corrections, and CSV imports
   app/globals.css
   lib/money.ts               base file for money math
-  lib/ledger.ts              SQLite connection, accounts, transactions, and transfers helpers
-  samples/mock-expenses.json fake expense rows for testing without real data
+  lib/ledger.ts              SQLite connection, accounts, transactions, transfers, rules, and statement imports
+  lib/categories.ts          category rule normalization, matching, and correction learning
+  lib/statements.ts          CSV parser, digit redaction, reconciliation check, and raw file import
+  samples/mock-expenses.json           fake expense rows for testing without real data
+  samples/mock-statement-valid.csv     fake balanced CSV statement for Step 7 testing
+  samples/mock-statement-mismatch.csv  fake mismatched CSV statement to test the unposted gate
   HLD - Personal Finance App/HLD - Personal Finance App.md
   LLD - Personal Finance App/LLD - Personal Finance App.md
 ```
 
 Generated, do not edit by hand: `node_modules/`, `.next/`, `next-env.d.ts`.
 
-Accounts (`accounts` table: `bank`, `card`, `cash`) and transactions (`transactions` table: `expense`, `income`, `transfer` with `transfer_pair_id`) now persist in `data/finance.sqlite` via `lib/ledger.ts`. Opening or refreshing `http://localhost:3000` sums account balances and expense-only category totals at read time. There is no upload folder and no second page yet.
+Accounts (`accounts` table), transactions (`transactions` table), category rules (`rules` table), and CSV statement imports (`imports`, `statement_lines`, raw files in `data/raw/`) all work end to end across `/` and `/import`. Balanced CSV statements post atomically to the ledger with learned rules applied; mismatched CSV statements stay in `waiting` without altering balances; deleting an import removes its ledger rows and raw file.
 
 ## How the files connect today
 
 ```
-app/account-form.tsx  ─┐
-app/expense-form.tsx  ─┼→  app/actions.ts  →  lib/ledger.ts  →  data/finance.sqlite
-app/transfer-form.tsx ─┘                                               ↓
-app/page.tsx (Server Component)  ←───────  lib/ledger.ts  ←────────────┘
+app/account-form.tsx    ─┐
+app/expense-form.tsx    ─┼→  app/actions.ts  →  lib/categories.ts & lib/statements.ts  →  lib/ledger.ts  →  data/finance.sqlite (+ data/raw/)
+app/transfer-form.tsx   ─┤                                                                                           ↓
+app/category-fix.tsx    ─┤                                                                                           │
+app/import/import-form  ─┘                                                                                           │
+app/page.tsx & app/import/page.tsx (Server Components)  ←───────────────────────  lib/ledger.ts  ←───────────────────┘
         ↓
-lib/money.ts (paiseToRupees)  →  account balances, spending by category, and transactions on screen
+lib/money.ts (paiseToRupees)  →  balances, category totals, transactions, rules, and statement imports on screen
 ```
 
 `app/layout.tsx` wraps `app/page.tsx`. `@/` means the project root (`tsconfig.json` paths).
 
 ## How a line will move once saving exists
 
-This path is the design. Steps 1–6 are working today (`app/page.tsx`, `app/account-form.tsx`, `app/expense-form.tsx`, `app/transfer-form.tsx`, `app/actions.ts`, `lib/money.ts`, `lib/ledger.ts`, and `data/finance.sqlite`). Add the later files when that step is reached, not before.
+This path is the design. Steps 1–8 are working today (`app/page.tsx`, `app/import/page.tsx`, `lib/money.ts`, `lib/ledger.ts`, `lib/categories.ts`, `lib/statements.ts`, `data/finance.sqlite`, and `data/raw/`). Add the later files when Steps 9–11 are reached.
 
 ```
 Voice, typed line, statement file, or photo
@@ -101,12 +110,12 @@ Planned files, not created yet:
 | Future file | Job |
 | --- | --- |
 | `lib/money.ts` | Already has `rupeesToPaise` and `paiseToRupees`; add any other exact money helper here later |
-| `lib/ledger.ts` | Already has `accounts` + `transactions` (`addAccount`, `listAccounts`, `addTransaction`, `addTransfer`, `listTransactions`); expand later for rules, imports, and goals |
-| `lib/statements.ts` | Turn a raw file into clean lines and run the statement check |
-| `lib/categories.ts` | Save a correction as a rule and apply rules |
-| `data/raw/` | Original statement files and photos |
+| `lib/ledger.ts` | Already has `accounts`, `transactions`, `rules`, `imports`, and `statement_lines`; expand later for goals, EMIs, and valuations |
+| `lib/statements.ts` | Done for Step 7: saves raw CSV to `data/raw/`, strips digits, reconciles 4 totals, posts or holds |
+| `lib/categories.ts` | Done for Step 8: strips sensitive digits, matches rules, and saves corrections as rules |
+| `data/raw/` | Created on demand (gitignored) to hold original uploaded statement files |
 | `data/finance.sqlite` | Created locally on disk (gitignored); stores the ledger |
-| `app/page.tsx` | Done for Steps 4–6: renders account balances, expense-only category totals, and transactions from `lib/ledger.ts` |
+| `app/page.tsx` | Done for Steps 4–6 & 8: renders account balances, expense-only category totals, transactions with inline category fixes, and learned rules |
 
 `app/page.tsx` may call `lib/ledger.ts`. `lib/ledger.ts` may call `lib/money.ts`. A screen does not write SQL of its own, and a parser does not invent a total.
 
@@ -134,9 +143,9 @@ Planned files, not created yet:
 
 The screen and the save grow one slice at a time. A full UI and a full backend both wait.
 
-Steps 1–6 are working: accounts (`bank`, `card`, `cash`), expenses, income, and paired transfers save to SQLite, and account balances plus expense-only category totals are computed at read time.
+Steps 1–8 are working: accounts (`bank`, `card`, `cash`), expenses, income, paired transfers, category rules from corrections, and CSV statement import with 4-total reconciliation all persist in SQLite.
 
-The next code is **Step 7 (CSV statement)**: save the raw uploaded file in `data/raw/`, strip card and account numbers locally, parse rows into clean lines, verify that opening balance, money in, money out, and closing balance match before posting to the ledger, and keep mismatched imports unposted.
+The next code is **Step 9 (Local model for unknown descriptions)**: connect local Ollama (`Qwen3.5 4B`, with `Llama 3.2 3B` text-only fallback) so only descriptions that match no existing rule are classified into one of the person's existing categories—never inventing numbers or categories.
 
 ## Build order
 
@@ -146,9 +155,9 @@ The next code is **Step 7 (CSV statement)**: save the raw uploaded file in `data
 4. Done. `lib/ledger.ts` and `data/finance.sqlite` save expenses via `app/actions.ts`.
 5. Done. `app/page.tsx` loads saved rows on request and shows the list plus category totals.
 6. Done. Accounts (`bank`, `card`, `cash`), income, and paired transfers save in SQLite and compute balances without double-counting spending.
-7. Next. CSV statement: raw file, clean lines, match the printed totals, then post.
-8. Category rules from corrections.
-9. Local model for a description that has no rule.
+7. Done. CSV statement import (`/import`, `data/raw/`, `lib/statements.ts`, 4-total reconciliation, delete import).
+8. Done. Category rules from corrections (`rules` table, `lib/categories.ts`, auto-fill + inline fix).
+9. Next. Local model for a description that has no rule.
 10. Voice: tap, speak, confirm, save through the same ledger.
 11. Goals, EMI, investments, and net worth, each as a sum over that ledger.
 
